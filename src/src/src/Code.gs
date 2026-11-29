@@ -1,16 +1,24 @@
 /**
- * MaxAB Tech Support Operations Hub — Unified High-Speed Backend Engine V13.1
+ * MaxAB Tech Support Operations Hub — Unified High-Speed Backend Engine V13.2
  * Features:
+ * - Strict @maxab.io Corporate Domain Enforcement across Login, OTP & User Provisioning
  * - Strict Africa/Cairo Timezone across all timestamps, shifts & logs
  * - HND- Tasks generated strictly upon incoming engineer 'Start Shift' (with LockService duplicate guard)
  * - Auto-Deduplication of legacy duplicate REP- and HND- records + 1-Based Normalization
- * - 15-Min Delay Rule & Cumulative Overtime+Delay Calculation (e.g., 15m + 20m = +35m in both OT & Delay logs)
+ * - 15-Min Delay Rule & Cumulative Overtime+Delay Calculation
  * - Shift Status (In Progress / Closed) in Complete Shifts History
  */
 
 const PORTAL_TITLE_V83 = "Tech Support Team Portal";
 const WEEKLY_REPORT_EMAIL_V9 = "fintech.technicalsupport@maxab.io";
 const CAIRO_TZ = "Africa/Cairo";
+const ALLOWED_CORP_DOMAIN = "@maxab.io";
+
+function isMaxabEmail_(email) {
+  var clean = (email || "").toString().trim().toLowerCase();
+  if (!clean) return false;
+  return clean.indexOf(ALLOWED_CORP_DOMAIN, clean.length - ALLOWED_CORP_DOMAIN.length) !== -1;
+}
 
 function doGet(e) {
   try {
@@ -19,7 +27,7 @@ function doGet(e) {
     ensureV9Upgrades_(ss);
     normalizeLegacyTasksTo1Based_(ss);
   } catch (err) {
-    Logger.log("V13.1 Init check: " + err);
+    Logger.log("V13.2 Init check: " + err);
   }
   return HtmlService.createTemplateFromFile('Index')
     .evaluate()
@@ -666,7 +674,7 @@ function ensureReferenceDataSeeded_(ss) {
 }
 
 // =============================================================================
-// 2. LIVE CODE STUDIO & AUTHENTICATION
+// 2. LIVE CODE STUDIO & AUTHENTICATION (@maxab.io STRICT DOMAIN LOCK)
 // =============================================================================
 function webGetProjectCodeFiles(userEmail) {
   if (!isUserSuperAdmin_(userEmail)) {
@@ -714,6 +722,9 @@ function webSaveAndDeployProjectCode(filesArray, userEmail) {
 function sendAccountOTP(email) {
   email = (email || "").toString().trim().toLowerCase();
   if (!email) return { success: false, message: "Please enter your email address first." };
+  if (!isMaxabEmail_(email)) {
+    return { success: false, message: "⛔ Access Restricted: Only @maxab.io corporate email addresses are permitted." };
+  }
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var usersSheet = ss.getSheetByName("Users_Access");
   if (!usersSheet || usersSheet.getLastRow() <= 1) return { success: false, message: "Directory is empty." };
@@ -734,6 +745,9 @@ function verifyOTPCodeOnly(email, otp) {
   email = (email || "").toString().trim().toLowerCase();
   otp = (otp || "").toString().trim();
   if (!email || !otp) return { success: false, message: "Enter both email and 6-digit OTP code." };
+  if (!isMaxabEmail_(email)) {
+    return { success: false, message: "⛔ Access Restricted: Only @maxab.io corporate email addresses are permitted." };
+  }
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var usersSheet = ss.getSheetByName("Users_Access");
   var data = usersSheet.getRange(2, 1, usersSheet.getLastRow() - 1, Math.max(usersSheet.getLastColumn(), 13)).getValues();
@@ -750,6 +764,9 @@ function verifyOTPCodeOnly(email, otp) {
 function setVerifiedPassword(email, otp, newPassword, confirmPassword) {
   email = (email || "").toString().trim().toLowerCase();
   otp = (otp || "").toString().trim();
+  if (!isMaxabEmail_(email)) {
+    return { success: false, message: "⛔ Access Restricted: Only @maxab.io corporate email addresses are permitted." };
+  }
   if (newPassword !== confirmPassword) return { success: false, message: "❌ Passwords do not match." };
   var pwdErr = validateStrongPassword_(newPassword);
   if (pwdErr) return { success: false, message: "⚠️ " + pwdErr };
@@ -774,6 +791,9 @@ function setVerifiedPassword(email, otp, newPassword, confirmPassword) {
 function loginWebUser(email, password) {
   email = (email || "").toString().trim().toLowerCase();
   if (!email || !password) return { success: false, message: "Enter email and password." };
+  if (!isMaxabEmail_(email)) {
+    return { success: false, message: "⛔ Access Restricted: Only @maxab.io corporate email addresses are permitted." };
+  }
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var usersSheet = ss.getSheetByName("Users_Access");
   if (!usersSheet || usersSheet.getLastRow() <= 1) return { success: false, message: "Users_Access directory is empty." };
@@ -3865,6 +3885,9 @@ function webSaveUserAndPermissions(payload, actorEmail) {
   if (usersSheet.getLastColumn() < 13) usersSheet.getRange(1, 13).setValue("Team_Name");
   var email = (payload.email || "").toString().trim().toLowerCase();
   if (!email || !payload.fullName) return { success: false, message: "Full Name and Email are required." };
+  if (!isMaxabEmail_(email)) {
+    return { success: false, message: "⛔ Access Restricted: Only @maxab.io corporate email addresses can be added." };
+  }
   var permsJson = JSON.stringify(payload.permissions || {});
   var lastRow = usersSheet.getLastRow();
   var data = lastRow > 1 ? usersSheet.getRange(2, 1, lastRow - 1, 13).getValues() : [];
